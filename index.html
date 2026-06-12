@@ -1,0 +1,653 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Phantom</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&family=Outfit:wght@200;300;400;500;600;700;800;900&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<style>
+*, *::before, *::after { margin:0; padding:0; box-sizing:border-box; }
+html, body { width:100%; height:100%; }
+body {
+  font-family: 'Inter', sans-serif;
+  background: #f5f5f7;
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  cursor: default;
+}
+
+/* ── LOADER ── */
+#loader {
+  position: fixed; inset: 0; z-index: 9000;
+  background: #ffffff;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 28px;
+}
+.loader-wordmark {
+  font-family: 'Outfit', sans-serif;
+  font-size: 20px; font-weight: 700;
+  letter-spacing: .35em; text-transform: uppercase;
+  color: #0a0a0f;
+}
+.loader-ring {
+  width: 52px; height: 52px;
+  border-radius: 50%;
+  border: 1.5px solid #e8e8e8;
+  border-top-color: #0a0a0f;
+  animation: lspin .9s linear infinite;
+}
+@keyframes lspin { to { transform: rotate(360deg); } }
+.loader-bar-wrap {
+  display: flex; flex-direction: column; align-items: center; gap: 10px;
+}
+.loader-track {
+  width: 180px; height: 1px;
+  background: #e8e8e8; position: relative; overflow: hidden;
+}
+.loader-fill {
+  position: absolute; left:0; top:0; bottom:0;
+  width: 0%; background: #0a0a0f;
+  transition: width 1.8s cubic-bezier(.87,0,.13,1);
+}
+.loader-pct {
+  font-family: 'Outfit', sans-serif;
+  font-size: 10px; font-weight: 500;
+  letter-spacing: .2em; color: #bbb;
+}
+
+/* ── BG CANVAS ── */
+#bg { position: fixed; inset:0; z-index:0; pointer-events:none; }
+
+/* ── SCENE ── */
+#scene {
+  position: relative; z-index: 10;
+  perspective: 1100px;
+  perspective-origin: 50% 50%;
+  opacity: 0;
+  transition: opacity .6s ease;
+}
+#scene.visible { opacity: 1; }
+
+/* ── CARD ── */
+.card-3d {
+  width: 420px;
+  transform-style: preserve-3d;
+  position: relative;
+  will-change: transform;
+}
+
+.ghost {
+  position: absolute; inset: 0; border-radius: 26px;
+  pointer-events: none;
+}
+.ghost-1 {
+  background: rgba(0,0,0,0.07);
+  transform: translateZ(-10px) translateY(7px) scale(0.97);
+  filter: blur(14px);
+}
+.ghost-2 {
+  background: rgba(0,0,0,0.05);
+  transform: translateZ(-24px) translateY(16px) scale(0.93);
+  filter: blur(26px);
+}
+.ghost-3 {
+  background: rgba(0,0,0,0.04);
+  transform: translateZ(-44px) translateY(28px) scale(0.88);
+  filter: blur(44px);
+}
+
+.card-shell {
+  border-radius: 26px;
+  background: #ffffff;
+  box-shadow:
+    0 1px 0 rgba(255,255,255,0.9) inset,
+    0 2px 4px rgba(0,0,0,0.04),
+    0 8px 24px rgba(0,0,0,0.08),
+    0 32px 64px rgba(0,0,0,0.10);
+  overflow: hidden;
+  position: relative;
+  transform-style: preserve-3d;
+}
+
+.card-shell::before {
+  content:'';
+  position: absolute; top:0; left:0; right:0; height:50%;
+  background: linear-gradient(180deg, rgba(255,255,255,0.7) 0%, rgba(255,255,255,0) 100%);
+  border-radius: 26px 26px 0 0;
+  z-index: 20; pointer-events: none;
+}
+
+.card-shell::after {
+  content:'';
+  position: absolute; inset:0;
+  border-radius: 26px;
+  border: 1px solid transparent;
+  background: linear-gradient(#fff,#fff) padding-box,
+    linear-gradient(135deg, rgba(0,0,0,0.12), rgba(0,0,0,0.04), rgba(0,0,0,0.1)) border-box;
+  z-index: 21; pointer-events: none;
+}
+
+/* ── BANNER ── */
+.banner {
+  height: 118px; position: relative; overflow: hidden;
+  background: #f0f0f2;
+}
+#banner-canvas {
+  position: absolute; inset:0;
+  width:100%; height:100%;
+}
+.banner-fade {
+  position: absolute; inset:0;
+  background: linear-gradient(180deg, transparent 40%, rgba(255,255,255,0.18) 100%);
+}
+
+/* ── AVATAR ── */
+.avatar-section {
+  padding: 0 26px;
+  margin-top: -40px;
+  position: relative; z-index: 5;
+  display: flex; align-items: flex-end;
+}
+.av-wrap { position: relative; }
+.av-ring {
+  width: 84px; height: 84px;
+  border-radius: 50%;
+  background: #fff;
+  padding: 3px;
+  box-shadow: 0 2px 12px rgba(0,0,0,0.12);
+  position: relative;
+}
+.av-ring::before {
+  content:'';
+  position: absolute; inset: -2.5px;
+  border-radius: 50%;
+  background: conic-gradient(from 0deg, #0a0a0f 0%, #555 40%, #bbb 70%, #0a0a0f 100%);
+  animation: spinring 5s linear infinite;
+  z-index: -1;
+}
+@keyframes spinring { to { transform: rotate(360deg); } }
+.av-img {
+  width: 78px; height: 78px;
+  border-radius: 50%;
+  object-fit: cover;
+  display: block;
+  background: #e8e8e8;
+}
+.status-pip {
+  position: absolute; bottom:2px; right:2px;
+  width: 20px; height: 20px;
+  border-radius: 50%;
+  border: 3px solid #fff;
+  background: #b0b0b8;
+  transition: background .35s, box-shadow .35s;
+  display: flex; align-items: center; justify-content: center;
+}
+.status-pip.online  { background: #23a55a; box-shadow: 0 0 8px #23a55a99; }
+.status-pip.idle    { background: #f0b232; box-shadow: 0 0 8px #f0b23299; }
+.status-pip.dnd     { background: #f23f43; box-shadow: 0 0 8px #f23f4399; }
+.status-pip.dnd::after { content:''; width:7px; height:2px; background:#fff; border-radius:2px; }
+.status-pip.offline { background: #b0b0b8; box-shadow: none; }
+
+/* ── INFO ── */
+.info { padding: 12px 26px 0; }
+.uname-row { display:flex; align-items:baseline; gap:8px; margin-bottom:2px; }
+.uname {
+  font-family: 'Outfit', sans-serif;
+  font-size: 22px; font-weight: 800;
+  color: #0a0a0f; letter-spacing: -.03em;
+}
+.discrim {
+  font-size: 13px; font-weight: 500;
+  color: #b0b0b8; letter-spacing: -.01em;
+}
+.gname {
+  font-size: 12px; font-weight: 400;
+  color: #a0a0a8; margin-bottom: 14px;
+  letter-spacing: .01em;
+}
+.status-row {
+  display: flex; align-items: center; gap: 7px; margin-bottom: 18px;
+}
+.sdot {
+  width: 7px; height: 7px; border-radius: 50%; flex-shrink:0;
+  transition: background .35s, box-shadow .35s;
+}
+.sdot.online  { background:#23a55a; box-shadow:0 0 5px #23a55a; }
+.sdot.idle    { background:#f0b232; box-shadow:0 0 5px #f0b232; }
+.sdot.dnd     { background:#f23f43; box-shadow:0 0 5px #f23f43; }
+.sdot.offline { background:#b0b0b8; }
+.slabel {
+  font-size: 11px; font-weight: 600;
+  letter-spacing: .14em; text-transform: uppercase;
+  color: #a0a0a8;
+}
+
+/* ── DIVIDER ── */
+.hr {
+  height: 1px;
+  margin: 0 26px 18px;
+  background: linear-gradient(90deg, transparent, #e0e0e4, transparent);
+}
+
+/* ── ACTIVITY ── */
+.act-section { padding: 0 26px 22px; }
+.act-label {
+  font-size: 10px; font-weight: 700;
+  letter-spacing: .16em; text-transform: uppercase;
+  color: #c0c0c8; margin-bottom: 11px;
+}
+.act-card {
+  background: #f7f7fa;
+  border: 1px solid #e8e8ec;
+  border-radius: 14px;
+  padding: 13px 15px;
+  display: flex; gap: 13px; align-items: center;
+  position: relative; overflow: hidden;
+  transition: background .25s, transform .25s;
+}
+.act-card::before {
+  content:'';
+  position: absolute; top:0; left:0; bottom:0; width:3px;
+  background: linear-gradient(180deg, #0a0a0f, #555);
+  border-radius: 14px 0 0 14px;
+}
+.act-card:hover { background: #f0f0f4; }
+.act-art {
+  width: 48px; height: 48px;
+  border-radius: 9px; flex-shrink:0;
+  object-fit: cover;
+  background: #e0e0e4;
+  box-shadow: 0 3px 10px rgba(0,0,0,0.1);
+}
+.act-info { flex:1; min-width:0; }
+.act-name {
+  font-family:'Outfit', sans-serif;
+  font-size: 13px; font-weight: 700;
+  color: #0a0a0f; margin-bottom: 2px;
+  white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+}
+.act-detail {
+  font-size: 11px; font-weight: 400; color: #909098;
+  white-space:nowrap; overflow:hidden; text-overflow:ellipsis; margin-bottom:1px;
+}
+.elapsed-track {
+  margin-top: 7px; height: 2.5px;
+  background: #e0e0e4; border-radius: 4px; overflow:hidden;
+}
+.elapsed-fill {
+  height:100%; background: #0a0a0f;
+  border-radius: 4px; transition: width .5s ease;
+}
+.elapsed-time {
+  font-size: 10px; color: #b0b0b8; font-weight:500;
+  margin-top: 3px; letter-spacing:.03em;
+}
+.no-act {
+  font-size: 12px; color: #c0c0c8;
+  text-align:center; padding: 8px 0;
+  font-style: italic;
+}
+
+/* ── FOOTER ── */
+.card-foot {
+  padding: 12px 26px;
+  border-top: 1px solid #f0f0f4;
+  display: flex; align-items: center; justify-content: space-between;
+}
+.foot-id {
+  font-family:'Outfit', sans-serif;
+  font-size: 9.5px; letter-spacing:.1em;
+  color: #c8c8d0; font-weight:500;
+  font-variant-numeric: tabular-nums;
+}
+.discord-logo { opacity:.18; transition: opacity .2s; }
+.discord-logo:hover { opacity:.45; }
+
+/* ── INNER LOADING ── */
+#card-loading {
+  position: absolute; inset:0; z-index:30;
+  background: rgba(255,255,255,0.92);
+  backdrop-filter: blur(8px);
+  display:flex; flex-direction:column;
+  align-items:center; justify-content:center;
+  gap:14px; border-radius:26px;
+}
+.cl-ring {
+  width:32px; height:32px;
+  border:1.5px solid #e0e0e0;
+  border-top-color:#0a0a0f;
+  border-radius:50%;
+  animation: lspin .8s linear infinite;
+}
+.cl-txt {
+  font-size:10px; letter-spacing:.2em;
+  text-transform:uppercase; color:#b0b0b8; font-weight:500;
+}
+
+/* ── RESPONSIVE ── */
+@media(max-width:460px){
+  .card-3d { width: calc(100vw - 32px); }
+}
+</style>
+</head>
+<body>
+
+<!-- LOADER -->
+<div id="loader">
+  <div class="loader-wordmark">Phantom</div>
+  <div class="loader-ring"></div>
+  <div class="loader-bar-wrap">
+    <div class="loader-track"><div class="loader-fill" id="lfill"></div></div>
+    <div class="loader-pct" id="lpct">0%</div>
+  </div>
+</div>
+
+<!-- BG -->
+<canvas id="bg"></canvas>
+
+<!-- CARD -->
+<div id="scene">
+  <div class="card-3d" id="card3d">
+
+    <div class="ghost ghost-3"></div>
+    <div class="ghost ghost-2"></div>
+    <div class="ghost ghost-1"></div>
+
+    <div class="card-shell">
+
+      <div id="card-loading">
+        <div class="cl-ring"></div>
+        <div class="cl-txt">Fetching presence</div>
+      </div>
+
+      <div class="banner">
+        <canvas id="banner-canvas"></canvas>
+        <div class="banner-fade"></div>
+      </div>
+
+      <div class="avatar-section">
+        <div class="av-wrap">
+          <div class="av-ring">
+            <img class="av-img" id="av" src="" alt="">
+          </div>
+          <div class="status-pip offline" id="spip"></div>
+        </div>
+      </div>
+
+      <div class="info">
+        <div class="uname-row">
+          <span class="uname" id="uname">——</span>
+          <span class="discrim" id="discrim"></span>
+        </div>
+        <div class="gname" id="gname"></div>
+        <div class="status-row">
+          <div class="sdot offline" id="sdot"></div>
+          <span class="slabel" id="slabel">Offline</span>
+        </div>
+      </div>
+
+      <div class="hr"></div>
+
+      <div class="act-section">
+        <div class="act-label">Activity</div>
+        <div id="actarea"><div class="no-act">No activity right now</div></div>
+      </div>
+
+      <div class="card-foot">
+        <div class="foot-id">1246472494437630023</div>
+        <svg class="discord-logo" width="20" height="15" viewBox="0 0 71 55" fill="#0a0a0f" xmlns="http://www.w3.org/2000/svg">
+          <path d="M60.1 4.9A58.5 58.5 0 0 0 45.8.8a.2.2 0 0 0-.2.1 40.7 40.7 0 0 0-1.8 3.7 54 54 0 0 0-16.2 0A37.4 37.4 0 0 0 25.7.9a.2.2 0 0 0-.2-.1A58.4 58.4 0 0 0 11.2 5 .2.2 0 0 0 11 5.1C1.6 19.3-1 33 .3 46.6a.2.2 0 0 0 .1.1 58.8 58.8 0 0 0 17.7 9 .2.2 0 0 0 .3-.1 42 42 0 0 0 3.6-5.9.2.2 0 0 0-.1-.3 38.7 38.7 0 0 1-5.5-2.6.2.2 0 0 1 0-.4l1.1-.8a.2.2 0 0 1 .2 0c11.5 5.3 24 5.3 35.4 0a.2.2 0 0 1 .3 0l1 .8a.2.2 0 0 1 0 .4 36 36 0 0 1-5.5 2.6.2.2 0 0 0-.1.3 47.1 47.1 0 0 0 3.6 5.9.2.2 0 0 0 .3.1 58.6 58.6 0 0 0 17.8-9 .2.2 0 0 0 .1-.2C72.1 31 68.6 17.4 60.2 5.1a.2.2 0 0 0-.1-.2ZM23.7 38.5c-3.5 0-6.4-3.2-6.4-7.2s2.8-7.2 6.4-7.2c3.6 0 6.5 3.3 6.4 7.2 0 4-2.8 7.2-6.4 7.2Zm23.7 0c-3.5 0-6.4-3.2-6.4-7.2s2.8-7.2 6.4-7.2c3.6 0 6.5 3.3 6.4 7.2 0 4-2.8 7.2-6.4 7.2Z"/>
+        </svg>
+      </div>
+
+    </div>
+  </div>
+</div>
+
+<script>
+// ── LOADER ────────────────────────────────────────────────
+const loader = document.getElementById('loader');
+const lfill  = document.getElementById('lfill');
+const lpct   = document.getElementById('lpct');
+const scene  = document.getElementById('scene');
+let prog = 0;
+const lInt = setInterval(() => {
+  prog = Math.min(prog + Math.random() * 15 + 3, 100);
+  lfill.style.width = prog + '%';
+  lpct.textContent = Math.floor(prog) + '%';
+  if (prog >= 100) {
+    clearInterval(lInt);
+    setTimeout(() => {
+      loader.style.transition = 'opacity .65s ease';
+      loader.style.opacity = '0';
+      setTimeout(() => {
+        loader.style.display = 'none';
+        scene.classList.add('visible');
+        fetchLanyard();
+      }, 650);
+    }, 280);
+  }
+}, 110);
+
+// ── BACKGROUND THREE.JS ───────────────────────────────────
+(function(){
+  const canvas = document.getElementById('bg');
+  const renderer = new THREE.WebGLRenderer({ canvas, alpha:true, antialias:true });
+  renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  const sc = new THREE.Scene();
+  const cam = new THREE.PerspectiveCamera(65, window.innerWidth/window.innerHeight, .1, 100);
+  cam.position.z = 6;
+
+  const wmat = () => new THREE.MeshBasicMaterial({ color:0x0a0a0f, wireframe:true, transparent:true, opacity:.07 });
+  const geos = [
+    new THREE.IcosahedronGeometry(.55,0), new THREE.OctahedronGeometry(.4),
+    new THREE.TetrahedronGeometry(.5),    new THREE.BoxGeometry(.5,.5,.5),
+    new THREE.IcosahedronGeometry(.3,1)
+  ];
+  const shapes = [];
+  for(let i=0;i<22;i++){
+    const m = new THREE.Mesh(geos[i%geos.length], wmat());
+    m.position.set((Math.random()-.5)*18,(Math.random()-.5)*12,(Math.random()-.5)*8-2);
+    m.userData = { rx:(Math.random()-.5)*.009, ry:(Math.random()-.5)*.012 };
+    sc.add(m); shapes.push(m);
+  }
+
+  const t1 = new THREE.Mesh(new THREE.TorusGeometry(3.2,.01,2,120),
+    new THREE.MeshBasicMaterial({color:0x0a0a0f,transparent:true,opacity:.07}));
+  t1.rotation.x=.5; sc.add(t1);
+
+  const t2 = new THREE.Mesh(new THREE.TorusGeometry(4.8,.007,2,120),
+    new THREE.MeshBasicMaterial({color:0x0a0a0f,transparent:true,opacity:.04}));
+  t2.rotation.x=-.3; t2.rotation.y=.4; sc.add(t2);
+
+  const pArr = new Float32Array(280*3);
+  for(let i=0;i<280*3;i++) pArr[i]=(Math.random()-.5)*22;
+  const pg = new THREE.BufferGeometry();
+  pg.setAttribute('position', new THREE.BufferAttribute(pArr,3));
+  sc.add(new THREE.Points(pg, new THREE.PointsMaterial({color:0x0a0a0f,size:.025,transparent:true,opacity:.18})));
+
+  let tx=0,ty=0,cx=0,cy=0,tt=0;
+  document.addEventListener('mousemove',e=>{
+    tx=(e.clientX/window.innerWidth-.5)*1.1;
+    ty=(e.clientY/window.innerHeight-.5)*1.1;
+  });
+  (function loop(){
+    requestAnimationFrame(loop); tt+=.005;
+    cx+=(tx-cx)*.04; cy+=(ty-cy)*.04;
+    t1.rotation.z=tt*.05; t2.rotation.z=-tt*.03;
+    shapes.forEach(s=>{ s.rotation.x+=s.userData.rx; s.rotation.y+=s.userData.ry; });
+    cam.position.x=cx*.5; cam.position.y=-cy*.35; cam.lookAt(0,0,0);
+    renderer.render(sc, cam);
+  })();
+  window.addEventListener('resize',()=>{
+    cam.aspect=window.innerWidth/window.innerHeight;
+    cam.updateProjectionMatrix();
+    renderer.setSize(window.innerWidth,window.innerHeight);
+  });
+})();
+
+// ── BANNER THREE.JS ───────────────────────────────────────
+(function(){
+  const canvas = document.getElementById('banner-canvas');
+  const W=420, H=118;
+  const renderer = new THREE.WebGLRenderer({canvas,alpha:true,antialias:true});
+  renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+  renderer.setSize(W,H);
+  const sc = new THREE.Scene();
+  const cam = new THREE.PerspectiveCamera(60,W/H,.1,50);
+  cam.position.z=3.5;
+
+  const addOrb = (c,r,x,y,z) => {
+    const m = new THREE.Mesh(new THREE.SphereGeometry(r,24,24),
+      new THREE.MeshBasicMaterial({color:c,transparent:true,opacity:.22}));
+    m.position.set(x,y,z); sc.add(m); return m;
+  };
+  const o1=addOrb(0x222228,2,-2,0,-2);
+  const o2=addOrb(0x444448,1.4,2,.4,-1.5);
+  addOrb(0x111114,1,.3,-1,-.5);
+
+  const wf = new THREE.Mesh(new THREE.IcosahedronGeometry(.7,1),
+    new THREE.MeshBasicMaterial({color:0xffffff,wireframe:true,transparent:true,opacity:.12}));
+  sc.add(wf);
+
+  let t=0;
+  (function loop(){
+    requestAnimationFrame(loop); t+=.008;
+    wf.rotation.x=t*.5; wf.rotation.y=t*.6;
+    o1.position.y=Math.sin(t*.4)*.15;
+    o2.position.y=.4+Math.cos(t*.35)*.12;
+    renderer.render(sc,cam);
+  })();
+})();
+
+// ── 3D TILT ───────────────────────────────────────────────
+const card3d = document.getElementById('card3d');
+document.addEventListener('mousemove', e => {
+  const r = card3d.getBoundingClientRect();
+  const dx = (e.clientX-(r.left+r.width/2))/(r.width/2);
+  const dy = (e.clientY-(r.top+r.height/2))/(r.height/2);
+  card3d.style.transition = 'transform .09s ease-out';
+  card3d.style.transform = `rotateY(${dx*13}deg) rotateX(${-dy*9}deg)`;
+});
+document.addEventListener('mouseleave',()=>{
+  card3d.style.transition = 'transform .7s cubic-bezier(.34,1.56,.64,1)';
+  card3d.style.transform = 'rotateY(0) rotateX(0)';
+});
+
+// ── HELPERS ───────────────────────────────────────────────
+const esc = s => { const d=document.createElement('div'); d.textContent=s; return d.innerHTML; };
+const fmt = s => { const h=Math.floor(s/3600),m=Math.floor((s%3600)/60),sc=s%60; return h>0?`${h}:${String(m).padStart(2,'0')}:${String(sc).padStart(2,'0')}`:`${m}:${String(sc).padStart(2,'0')}`; };
+const STATUS_CLS   = { online:'online', idle:'idle', dnd:'dnd', offline:'offline' };
+const STATUS_LABEL = { online:'Online', idle:'Idle', dnd:'Do Not Disturb', offline:'Offline' };
+
+function applyStatus(s) {
+  const c = STATUS_CLS[s]||'offline';
+  document.getElementById('spip').className  = 'status-pip '+c;
+  document.getElementById('sdot').className  = 'sdot '+c;
+  document.getElementById('slabel').textContent = STATUS_LABEL[s]||'Offline';
+}
+
+function applyActivities(acts) {
+  const area = document.getElementById('actarea');
+  const list = (acts||[]).filter(a=>a.type!==4);
+  if(!list.length){ area.innerHTML='<div class="no-act">No activity right now</div>'; return; }
+  const a = list[0];
+  const artUrl = a.assets?.large_image
+    ? a.assets.large_image.startsWith('mp:external')
+      ? 'https://media.discordapp.net/external/'+a.assets.large_image.replace('mp:external/','')
+      : `https://cdn.discordapp.com/app-assets/${a.application_id}/${a.assets.large_image}.png`
+    : null;
+  const elapsed = a.timestamps?.start ? Math.floor((Date.now()-a.timestamps.start)/1000) : null;
+  const total   = (a.timestamps?.start&&a.timestamps?.end) ? Math.floor((a.timestamps.end-a.timestamps.start)/1000):null;
+  const pct     = elapsed&&total ? Math.min((elapsed/total)*100,100):null;
+  area.innerHTML=`
+    <div class="act-card">
+      ${artUrl?`<img class="act-art" src="${artUrl}" onerror="this.style.display='none'" alt="">`:''}
+      <div class="act-info">
+        <div class="act-name">${esc(a.name)}</div>
+        ${a.details?`<div class="act-detail">${esc(a.details)}</div>`:''}
+        ${a.state?`<div class="act-detail">${esc(a.state)}</div>`:''}
+        ${elapsed!==null?`
+          <div class="elapsed-track"><div class="elapsed-fill" style="width:${pct!==null?pct+'%':'100%'}"></div></div>
+          <div class="elapsed-time">${fmt(elapsed)} elapsed</div>`:''}
+      </div>
+    </div>`;
+}
+
+// ── FALLBACK PROFILE ──────────────────────────────────────
+function applyFallback() {
+  // Show a clean profile even without Lanyard
+  document.getElementById('av').src =
+    `https://cdn.discordapp.com/embed/avatars/0.png`;
+  document.getElementById('uname').textContent  = 'Unknown User';
+  document.getElementById('discrim').textContent = '';
+  document.getElementById('gname').textContent   = '';
+  applyStatus('offline');
+  applyActivities([]);
+  document.getElementById('card-loading').style.display = 'none';
+}
+
+// ── LANYARD ───────────────────────────────────────────────
+const UID = '1246472494437630023';
+
+async function fetchLanyard() {
+  try {
+    // Timeout after 6s so page never hangs
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 6000);
+
+    const res  = await fetch(`https://api.lanyard.rest/v1/users/${UID}`, { signal: controller.signal });
+    clearTimeout(timer);
+    const json = await res.json();
+    if (!json.success) throw new Error('no success');
+
+    const d = json.data;
+    document.getElementById('card-loading').style.display = 'none';
+
+    // Avatar
+    const hash = d.discord_user.avatar;
+    document.getElementById('av').src = hash
+      ? `https://cdn.discordapp.com/avatars/${UID}/${hash}.${hash.startsWith('a_')?'gif':'png'}?size=256`
+      : `https://cdn.discordapp.com/embed/avatars/${(parseInt(d.discord_user.discriminator)||0)%5}.png`;
+
+    document.getElementById('uname').textContent = d.discord_user.global_name || d.discord_user.username;
+    const disc = d.discord_user.discriminator;
+    if (disc && disc !== '0') document.getElementById('discrim').textContent = '#'+disc;
+    if (d.discord_user.global_name && d.discord_user.global_name !== d.discord_user.username)
+      document.getElementById('gname').textContent = '@'+d.discord_user.username;
+
+    applyStatus(d.discord_status);
+    applyActivities(d.activities);
+
+    // Live WebSocket updates
+    const ws = new WebSocket('wss://api.lanyard.rest/socket');
+    let hb;
+    ws.onmessage = e => {
+      const m = JSON.parse(e.data);
+      if (m.op===1) {
+        ws.send(JSON.stringify({op:2,d:{subscribe_to_id:UID}}));
+        hb = setInterval(()=>ws.send(JSON.stringify({op:3})), m.d.heartbeat_interval);
+      }
+      if (m.op===0 && m.t==='PRESENCE_UPDATE') {
+        applyStatus(m.d.discord_status);
+        applyActivities(m.d.activities);
+      }
+    };
+    ws.onclose = () => clearInterval(hb);
+
+  } catch(e) {
+    // Any failure — show clean fallback instead of error screen
+    applyFallback();
+  }
+}
+</script>
+</body>
+</html>
